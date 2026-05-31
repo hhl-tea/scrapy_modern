@@ -1,9 +1,15 @@
-import scrapy
+from typing import Any, Dict, Generator, Optional
+
+from scrapy import Request, Spider
+from scrapy.http import Response
+
+import config
 
 
-class DynamicSpider(scrapy.Spider):
+class DynamicSpider(Spider):
+    """Spider that uses Playwright to render JavaScript-heavy pages."""
+
     name = 'dynamic'
-    start_urls = ['https://quotes.toscrape.com/js/']
 
     custom_settings = {
         'DOWNLOAD_HANDLERS': {
@@ -13,7 +19,11 @@ class DynamicSpider(scrapy.Spider):
         'TWISTED_REACTOR': 'twisted.internet.asyncioreactor.AsyncioSelectorReactor',
     }
 
-    async def parse(self, response):
+    def __init__(self, url: Optional[str] = None, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.start_urls = [url or config.DYNAMIC_START_URL]
+
+    async def parse(self, response: Response) -> Generator[Dict[str, Any], None, None]:
         for quote in response.css('div.quote'):
             yield {
                 'text': quote.css('span.text::text').get(),
@@ -22,8 +32,8 @@ class DynamicSpider(scrapy.Spider):
 
         next_page = response.css('li.next a::attr(href)').get()
         if next_page:
-            yield scrapy.Request(
+            yield Request(
                 response.urljoin(next_page),
                 callback=self.parse,
-                meta={'playwright': True}
+                meta={'playwright': True},
             )

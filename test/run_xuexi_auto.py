@@ -1,7 +1,13 @@
-import scrapy
-from scrapy.crawler import CrawlerProcess
 import json
 import os
+from typing import Any, Dict, Generator, Optional
+
+import scrapy
+from scrapy.crawler import CrawlerProcess
+from scrapy.http import HtmlResponse, Response
+from scrapy.utils.project import get_project_settings
+
+import config
 
 
 class XuexiAutoSpider(scrapy.Spider):
@@ -18,31 +24,30 @@ class XuexiAutoSpider(scrapy.Spider):
         'LOG_LEVEL': 'INFO',
     }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, url: Optional[str] = None, output: Optional[str] = None, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        os.makedirs('./test', exist_ok=True)
+        self._article_url = url or getattr(config, 'XUEXI_ARTICLE_URL', None) \
+            or 'https://www.xuexi.cn/xxqg.html?id=a2543113741d4a2285f86f88f0afd87f'
+        self._output_file = output or getattr(config, 'XUEXI_OUTPUT_FILE', None) \
+            or './test/article.json'
+        os.makedirs(os.path.dirname(self._output_file) or '.', exist_ok=True)
 
-    def start_requests(self):
+    def start_requests(self) -> Generator[scrapy.Request, None, None]:
         yield scrapy.Request(
-            'https://www.xuexi.cn/xxqg.html?id=a2543113741d4a2285f86f88f0afd87f',
+            self._article_url,
             meta={'playwright': True, 'playwright_include_page': True},
-            callback=self.parse
+            callback=self.parse,
         )
 
-    async def parse(self, response):
+    async def parse(self, response: Response) -> Generator[Dict[str, Any], None, None]:
         page = response.meta['playwright_page']
-
-        # 等待页面加载
         await page.wait_for_timeout(3000)
 
-        # 查找并点击第一篇文章链接
         try:
             await page.click('a[href*="lgpage"], .article-link, article a, h3 a', timeout=5000)
             await page.wait_for_timeout(3000)
 
-            # 获取文章内容
             content = await page.content()
-            from scrapy.http import HtmlResponse
             article_response = HtmlResponse(url=page.url, body=content, encoding='utf-8')
 
             article = {
@@ -57,20 +62,19 @@ class XuexiAutoSpider(scrapy.Spider):
             article = {
                 'url': response.url,
                 'error': str(e),
-                'content': '未找到文章链接'
+                'content': '未找到文章链接',
             }
 
         await page.close()
 
-        output_file = './test/article.json'
-        with open(output_file, 'w', encoding='utf-8') as f:
+        with open(self._output_file, 'w', encoding='utf-8') as f:
             json.dump(article, f, ensure_ascii=False, indent=2)
 
-        self.logger.info(f'已保存到: {output_file}')
+        self.logger.info(f'已保存到: {self._output_file}')
         yield article
 
 
 if __name__ == '__main__':
-    process = CrawlerProcess()
+    process = CrawlerProcess(get_project_settings())
     process.crawl(XuexiAutoSpider)
     process.start()

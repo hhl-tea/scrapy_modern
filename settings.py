@@ -12,6 +12,8 @@ CONCURRENT_ITEMS = 100
 
 DOWNLOADER_MIDDLEWARES = {
     'middleware.AsyncDownloaderMiddleware': 543,
+    'middleware.QPSControlMiddleware': 542,
+    'middleware.ProxyMiddleware': 100,
     'login_middleware.LoginCheckMiddleware': 544,
 }
 
@@ -22,6 +24,7 @@ SPIDER_MIDDLEWARES = {
 ITEM_PIPELINES = {
     'pipeline.ValidationPipeline': 100,
     'pipeline.CleaningPipeline': 200,
+    'pipeline.CrossValidationPipeline': 250,
     'pipeline.AsyncStoragePipeline': 300,
 }
 
@@ -57,3 +60,9 @@ REQUEST_FINGERPRINTER_IMPLEMENTATION = '2.7'
 
 DUPEFILTER_CLASS = 'dupefilter.CustomDupeFilter'
 DUPEFILTER_DEBUG = True
+
+# Proxy settings (optional)
+# PROXY_API_URL = 'https://dps.kdlapi.com/api/getdps/?orderid=your_orderid&num=10&pt=1&dedup=1&sep=1'
+# PROXY_USERNAME = 'your_username'
+# PROXY_PASSWORD = 'your_password'
+# PROXY_POOL_SIZE = 20

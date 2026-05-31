@@ -1,39 +1,58 @@
-import scrapy
-from scrapy.http import FormRequest
+import os
+from typing import Any, Dict, Generator, Optional
+
+from scrapy import Request, Spider
+from scrapy.http import FormRequest, Response
+
+import config
 
 
-class LoginSpider(scrapy.Spider):
+class LoginSpider(Spider):
+    """Spider that handles form-based login before crawling content.
+
+    Credentials are read from config.py, which falls back to environment variables.
+    """
+
     name = 'login'
-    start_urls = ['http://quotes.toscrape.com/login']
 
-    async def parse(self, response):
+    def __init__(self, url: Optional[str] = None, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.start_urls = [url or config.LOGIN_START_URL]
+        self._username = config.LOGIN_USERNAME
+        self._password = config.LOGIN_PASSWORD
+
+    async def parse(self, response: Response) -> Generator[Any, None, None]:
         if self.is_login_page(response):
             self.logger.info('Login required, submitting credentials')
             yield FormRequest.from_response(
                 response,
-                formdata={'username': 'admin', 'password': 'admin'},
-                callback=self.after_login
+                formdata={'username': self._username, 'password': self._password},
+                callback=self.after_login,
             )
         else:
-            yield from self.parse_content(response)
+            async for item in self.parse_content(response):
+                yield item
 
-    async def after_login(self, response):
+    async def after_login(self, response: Response) -> Generator[Request, None, None]:
         if self.check_login_success(response):
             self.logger.info('Login successful')
-            yield scrapy.Request('http://quotes.toscrape.com', callback=self.parse_content)
+            yield Request(config.DEFAULT_START_URL, callback=self.parse_content)
         else:
             self.logger.error('Login failed')
 
-    def is_login_page(self, response):
-        return response.css('form input[name="username"]') or \
+    @staticmethod
+    def is_login_page(response: Response) -> bool:
+        return bool(response.css('form input[name="username"]')) or \
                'login' in response.url.lower() or \
                response.status == 401
 
-    def check_login_success(self, response):
+    @staticmethod
+    def check_login_success(response: Response) -> bool:
         return 'logout' in response.text.lower() or \
-               response.css('a[href*="logout"]')
+               bool(response.css('a[href*="logout"]'))
 
-    async def parse_content(self, response):
+    @staticmethod
+    async def parse_content(response: Response) -> Generator[Dict[str, Any], None, None]:
         for quote in response.css('div.quote'):
             yield {
                 'text': quote.css('span.text::text').get(),

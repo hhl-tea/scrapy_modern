@@ -1,17 +1,24 @@
-import scrapy
-import asyncio
-from scrapy.exceptions import DropItem
+from typing import Any, Dict, Generator, Optional
+
+from scrapy import Request, Spider
+from scrapy.http import Response
+
+import config
 
 
-class ModernSpider(scrapy.Spider):
+class ModernSpider(Spider):
     name = 'modern'
-    start_urls = ['http://quotes.toscrape.com']
+
     custom_settings = {
         'CONCURRENT_REQUESTS': 16,
         'DOWNLOAD_DELAY': 0.5,
     }
 
-    async def parse(self, response):
+    def __init__(self, url: Optional[str] = None, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.start_urls = [url or config.DEFAULT_START_URL]
+
+    async def parse(self, response: Response) -> Generator[Dict[str, Any], None, None]:
         self.logger.info(f'Parsing: {response.url}')
 
         for quote in response.css('div.quote'):
@@ -30,6 +37,6 @@ class ModernSpider(scrapy.Spider):
         if next_page:
             yield response.follow(next_page, self.parse)
 
-    async def errback(self, failure):
+    async def errback(self, failure) -> None:
         self.logger.error(f'Request failed: {failure.request.url}')
         self.logger.error(f'Error: {failure.value}')

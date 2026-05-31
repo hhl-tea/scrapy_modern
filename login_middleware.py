@@ -1,18 +1,25 @@
-class LoginCheckMiddleware:
-    def __init__(self):
-        self.login_indicators = [
-            'login', 'signin', 'auth', 'unauthorized'
-        ]
+from typing import Tuple
 
-    async def process_response(self, request, response, spider):
+from scrapy import Request, Spider
+from scrapy.http import Response
+
+
+class LoginCheckMiddleware:
+    """Detect login-required responses by status code, URL patterns, and form markers."""
+
+    def __init__(self) -> None:
+        self.login_indicators: Tuple[str, ...] = (
+            'login', 'signin', 'auth', 'unauthorized',
+        )
+
+    async def process_response(self, request: Request, response: Response, spider: Spider) -> Response:
         if self.needs_login(response):
             spider.logger.warning(f'Login required for: {request.url}')
             response.meta['login_required'] = True
-
         return response
 
-    def needs_login(self, response):
-        if response.status == 401 or response.status == 403:
+    def needs_login(self, response: Response) -> bool:
+        if response.status in (401, 403):
             return True
 
         url_lower = response.url.lower()
